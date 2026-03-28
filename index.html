@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AstroVet — AI Exoplanet Vetting</title>
+  <meta name="description"
+    content="Upload a telescope lightcurve image and get instant AI-powered exoplanet vetting." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+
+<body>
+
+  <!-- HEADER -->
+  <header class="header">
+    <div class="header-inner">
+      <div class="logo">
+        <span class="logo-icon">🔭</span>
+        <span class="logo-text">AstroVet</span>
+        <span class="logo-sub">v2 · AI Exoplanet Vetting</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:0.8rem">
+        <span class="badge badge-kepler">Kepler</span>
+        <span class="badge badge-tess">TESS</span>
+        <span class="badge badge-k2">K2</span>
+        <button class="btn-icon" id="btn-settings" onclick="toggleSettings()" title="API Key Settings">⚙️</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- SETTINGS DRAWER -->
+  <div class="settings-drawer" id="settings-drawer">
+    <div class="settings-inner">
+      <label>Gemini API Key</label>
+      <div style="display:flex;gap:0.6rem">
+        <input type="password" id="api-key-input" placeholder="AIza..." spellcheck="false" />
+        <button class="btn-sm" onclick="saveKey()">Save</button>
+      </div>
+      <span class="settings-hint">Get a free key at <a href="https://aistudio.google.com/app/apikey"
+          target="_blank">aistudio.google.com</a> · Stored locally only</span>
+    </div>
+  </div>
+
+  <main class="main-wrap">
+
+    <!-- ═══════════════════════════════════════════════
+       UPLOAD HERO (primary mode)
+  ════════════════════════════════════════════════ -->
+    <section class="upload-hero" id="upload-hero">
+      <div class="hero-text">
+        <h1>Drop in a telescope image →<br>get your planet verdict instantly</h1>
+        <p>Upload any lightcurve plot, TESS/Kepler pixel stamp, or phase-folded transit image. AstroVet's AI reads the
+          signal and produces a full vetting report.</p>
+      </div>
+
+      <!-- Drop Zone -->
+      <div class="drop-zone" id="drop-zone" ondrop="handleDrop(event)" ondragover="event.preventDefault()"
+        ondragenter="this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')">
+        <div class="drop-icon">🪐</div>
+        <div class="drop-label">Drag &amp; drop your image here</div>
+        <div class="drop-sub">PNG · JPG · FITS preview · lightcurve plot</div>
+        <label class="btn-upload-big" for="img-file-input">📂 Browse File</label>
+        <input type="file" id="img-file-input" accept="image/*" style="display:none"
+          onchange="handleFileSelect(event)" />
+        <button class="btn-demo" onclick="loadDemoImage()">🧪 Try a Demo Image</button>
+      </div>
+
+      <!-- Preview -->
+      <div class="preview-row" id="preview-row" style="display:none">
+        <div class="preview-panel">
+          <div class="preview-label">Uploaded Image</div>
+          <img id="preview-img" alt="Uploaded telescope image"
+            style="max-height:280px;border-radius:10px;width:100%;object-fit:contain;" />
+        </div>
+        <div class="analyze-panel">
+          <div class="analyze-label">Ready to analyze</div>
+          <div class="analyze-fname" id="analyze-fname">—</div>
+          <div class="analyze-hint">AstroVet will read the transit morphology, classify the signal, score the candidate,
+            and suggest follow-up steps.</div>
+          <button class="btn-analyze-big" id="btn-ai-analyze" onclick="analyzeImage()">
+            <span id="btn-label">⚡ Analyze with AI</span>
+          </button>
+          <div class="api-key-warn" id="api-key-warn" style="display:none">
+            ⚠️ No API key set — click ⚙️ to add your Gemini key
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════════════════════════════════════════════
+       AI RESULTS
+  ════════════════════════════════════════════════ -->
+    <section class="ai-results" id="ai-results" style="display:none">
+
+      <!-- Verdict Banner -->
+      <div class="verdict-banner" id="verdict-banner">
+        <div class="vb-left">
+          <div class="vb-verdict" id="vb-verdict">—</div>
+          <div class="vb-label">Verdict</div>
+        </div>
+        <div class="vb-center">
+          <div class="vb-score-label">Confidence</div>
+          <div class="vb-score-bar-wrap">
+            <div class="vb-score-bar" id="vb-score-bar" style="width:0%"></div>
+          </div>
+          <div class="vb-score-pct" id="vb-score-pct">0%</div>
+        </div>
+        <div class="vb-right">
+          <div class="vb-shape" id="vb-shape">—</div>
+          <div class="vb-label">Shape Classification</div>
+        </div>
+      </div>
+
+      <!-- Metric Cards -->
+      <div class="ai-metrics" id="ai-metrics"></div>
+
+      <!-- Flags -->
+      <div class="ai-flags-row" id="ai-flags-row"></div>
+
+      <!-- Chart + Summary -->
+      <div class="ai-bottom">
+        <div class="ai-summary-wrap">
+          <div class="section-label">🧠 AI Analysis</div>
+          <div class="ai-summary" id="ai-summary"></div>
+        </div>
+        <div class="ai-chart-wrap" id="ai-chart-wrap" style="display:none">
+          <div class="section-label">📈 Simulated Transit</div>
+          <canvas id="ai-transit-chart"></canvas>
+        </div>
+      </div>
+
+      <!-- Follow-up -->
+      <div class="followup-box">
+        <div class="section-label">🔬 Recommended Follow-up</div>
+        <div class="followup-list" id="followup-list"></div>
+      </div>
+
+      <!-- New Analysis button -->
+      <div style="text-align:center;margin-top:1rem">
+        <button class="btn-outline" onclick="resetUpload()">⬆️ Upload Another Image</button>
+        <button class="btn-outline" onclick="toggleManual()" style="margin-left:.6rem">🔧 Manual Analysis Mode</button>
+      </div>
+    </section>
+
+    <!-- ═══════════════════════════════════════════════
+       MANUAL ANALYSIS (collapsible)
+  ════════════════════════════════════════════════ -->
+    <section class="manual-section" id="manual-section" style="display:none">
+      <div class="manual-header">
+        <span>🔧 Manual Analysis Mode</span>
+        <button class="btn-icon" onclick="toggleManual()">✕</button>
+      </div>
+      <div class="layout">
+        <aside class="sidebar">
+          <div class="sidebar-title">Candidate Parameters</div>
+          <div class="input-group"><label>Source Mission</label>
+            <select id="inp-source">
+              <option>Kepler</option>
+              <option>TESS</option>
+              <option>K2</option>
+              <option>Custom</option>
+            </select>
+          </div>
+          <div class="input-group"><label>Target ID</label><input type="text" id="inp-tid"
+              placeholder="e.g. TIC 123456789" /></div>
+          <div class="input-group"><label>Period (days)</label><input type="number" id="inp-period" value="10.5"
+              step="0.01" /></div>
+          <div class="input-group"><label>Transit Depth (ppm)</label><input type="number" id="inp-depth" value="4200"
+              step="10" /></div>
+          <div class="input-group"><label>Duration (hours)</label><input type="number" id="inp-duration" value="3.2"
+              step="0.1" /></div>
+          <div class="input-group"><label>Ingress Duration (hours)</label><input type="number" id="inp-ingress"
+              value="0.5" step="0.05" /></div>
+          <div class="input-group"><label>SNR</label><input type="number" id="inp-snr" value="18.4" step="0.1" /></div>
+          <div class="input-group"><label>Stellar Radius (R☉)</label><input type="number" id="inp-rstar" value="1.0"
+              step="0.01" /></div>
+          <div class="input-group"><label>Stellar Teff (K)</label><input type="number" id="inp-teff" value="5778"
+              step="10" /></div>
+          <div class="input-group"><label>Stellar logg</label><input type="number" id="inp-logg" value="4.44"
+              step="0.01" /></div>
+          <button class="btn-analyze" onclick="runManualAnalysis()">⚡ Analyze</button>
+          <div class="verdict-box" id="verdict-box" style="display:none">
+            <div class="verdict-label">Verdict</div>
+            <div class="verdict-value" id="verdict-value">—</div>
+            <div class="confidence-bar-wrap">
+              <div class="confidence-bar-fill" id="conf-bar"></div>
+            </div>
+            <div class="confidence-pct" id="conf-pct">0%</div>
+          </div>
+        </aside>
+
+        <section class="content">
+          <nav class="tabs">
+            <button class="tab active" onclick="switchTab('shape',this)">📈 Shape Classifier</button>
+            <button class="tab" onclick="switchTab('csv',this)">📂 Curve Uploader</button>
+            <button class="tab" onclick="switchTab('secondary',this)">🌑 Secondary Eclipse</button>
+            <button class="tab" onclick="switchTab('centroid',this)">🎯 Centroid Shift</button>
+          </nav>
+
+          <div class="tab-panel active" id="tab-shape">
+            <div class="panel-header">
+              <h2>Transit Shape Classifier</h2>
+              <p>Simulated lightcurve + morphology analysis.</p>
+            </div>
+            <div class="chart-wrap"><canvas id="chart-transit"></canvas></div>
+            <div class="metrics-grid">
+              <div class="metric-card">
+                <div class="mc-label">Shape</div>
+                <div class="mc-value" id="mc-shape-val">—</div>
+              </div>
+              <div class="metric-card">
+                <div class="mc-label">Flat-Bottom Fraction</div>
+                <div class="mc-value" id="mc-flatfrac-val">—</div>
+              </div>
+              <div class="metric-card">
+                <div class="mc-label">Ingress/Egress Ratio</div>
+                <div class="mc-value" id="mc-ier-val">—</div>
+              </div>
+              <div class="metric-card">
+                <div class="mc-label">Rp / R★</div>
+                <div class="mc-value" id="mc-rprstar-val">—</div>
+              </div>
+            </div>
+            <div class="report-box" id="shape-report"></div>
+          </div>
+
+          <div class="tab-panel" id="tab-csv">
+            <div class="panel-header">
+              <h2>Lightcurve Uploader</h2>
+              <p>Paste or upload raw flux/time CSV.</p>
+            </div>
+            <div class="csv-controls">
+              <textarea id="csv-paste" rows="6"
+                placeholder="time, flux&#10;-0.10, 1.00000&#10;0.00, 0.99958&#10;0.10, 1.00000"></textarea>
+              <div class="csv-buttons">
+                <label class="btn-upload" for="csv-file">📁 Upload .csv</label>
+                <input type="file" id="csv-file" accept=".csv,.txt" style="display:none"
+                  onchange="loadCSVFile(event)" />
+                <button class="btn-outline" onclick="loadSampleCSV()">🧪 Load Sample</button>
+                <button class="btn-analyze" style="margin-top:0" onclick="analyzeCSV()">📊 Plot &amp; Analyze</button>
+              </div>
+            </div>
+            <div class="chart-wrap" id="csv-chart-wrap" style="display:none"><canvas id="chart-csv"></canvas></div>
+            <div class="metrics-grid" id="csv-metrics" style="display:none">
+              <div class="metric-card">
+                <div class="mc-label">Shape</div>
+                <div class="mc-value" id="csv-mc-shape">—</div>
+              </div>
+              <div class="metric-card">
+                <div class="mc-label">Min Flux</div>
+                <div class="mc-value" id="csv-mc-min">—</div>
+              </div>
+              <div class="metric-card">
+                <div class="mc-label">Depth (ppm)</div>
+                <div class="mc-value" id="csv-mc-depth">—</div>
+              </div>
+              <div class="metric-card">
+                <div class="mc-label">Symmetry</div>
+                <div class="mc-value" id="csv-mc-sym">—</div>
+              </div>
+            </div>
+            <div class="report-box" id="csv-report"></div>
+          </div>
+
+          <div class="tab-panel" id="tab-secondary">
+            <div class="panel-header">
+              <h2>Secondary Eclipse Checker</h2>
+              <p>Detect eclipsing binaries from secondary eclipse depth.</p>
+            </div>
+            <div class="sec-form">
+              <div class="input-row">
+                <div class="input-group"><label>Primary Depth (ppm)</label><input type="number" id="sec-primary"
+                    value="4200" /></div>
+                <div class="input-group"><label>Secondary Depth (ppm)</label><input type="number" id="sec-secondary"
+                    value="0" /></div>
+                <div class="input-group"><label>Odd/Even Diff (ppm)</label><input type="number" id="sec-oddeven"
+                    value="0" /></div>
+                <div class="input-group"><label>Phase of Secondary</label><input type="number" id="sec-phase"
+                    value="0.5" step="0.01" /></div>
+              </div>
+              <button class="btn-analyze" onclick="checkSecondary()">🌑 Check for EB</button>
+            </div>
+            <div class="chart-wrap" style="max-height:280px;margin-top:1rem"><canvas id="chart-phase"></canvas></div>
+            <div class="report-box" id="sec-report" style="margin-top:1rem"></div>
+          </div>
+
+          <div class="tab-panel" id="tab-centroid">
+            <div class="panel-header">
+              <h2>Centroid Shift Detector</h2>
+              <p>Flag off-target transit sources.</p>
+            </div>
+            <div class="sec-form">
+              <div class="input-row">
+                <div class="input-group"><label>Centroid Offset (arcsec)</label><input type="number" id="cen-offset"
+                    value="0.02" step="0.001" /></div>
+                <div class="input-group"><label>Uncertainty σ (arcsec)</label><input type="number" id="cen-sigma"
+                    value="0.03" step="0.001" /></div>
+                <div class="input-group"><label>Pixel Scale (arcsec/px)</label><input type="number" id="cen-pixscale"
+                    value="0.98" step="0.01" /></div>
+                <div class="input-group"><label>Nearby Source (arcsec)</label><input type="number" id="cen-source"
+                    value="0.0" step="0.1" /></div>
+              </div>
+              <button class="btn-analyze" onclick="checkCentroid()">🎯 Analyze Centroid</button>
+            </div>
+            <div class="chart-wrap" style="max-height:280px;margin-top:1rem"><canvas id="chart-centroid"></canvas></div>
+            <div class="report-box" id="cen-report" style="margin-top:1rem"></div>
+          </div>
+
+          <div class="vetting-report" id="vetting-report" style="display:none">
+            <div class="vr-header">📋 Full Vetting Report</div>
+            <div class="vr-body" id="vr-body"></div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="footer">AstroVet v2.0 &nbsp;·&nbsp; Gemini Vision-Powered &nbsp;·&nbsp; Kepler / TESS / K2
+    &nbsp;·&nbsp; 2026</footer>
+
+  <script src="app.js"></script>
+</body>
+
+</html>
